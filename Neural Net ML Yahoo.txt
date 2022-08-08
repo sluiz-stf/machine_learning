@@ -1,0 +1,424 @@
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import MinMaxScaler
+from keras.models import Sequential
+from keras.layers.core import Dense, Dropout, Activation, Flatten
+from keras.layers.recurrent import LSTM, GRU
+import warnings
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=UserWarning)
+import datetime
+import datetime as dt
+import time
+import yfinance as yf
+
+from sklearn.ensemble import AdaBoostClassifier
+from sklearn.ensemble import BaggingClassifier
+from sklearn.linear_model import LogisticRegression
+from csv import writer
+
+timeframe = "1 day"
+
+# to append trade signals taken in csv file
+def append_list_as_row(file_name, list_of_elem):
+    # Open file in append mode
+    with open(file_name, 'a+', newline='') as write_obj:
+        # Create a writer object from csv module
+        csv_writer = writer(write_obj)
+        # Add contents of list as last row in the csv file
+        csv_writer.writerow(list_of_elem)
+
+# set signals.csv header
+header = ['Date','Symbol','Predicted Price', 'ML Signal','Last Price']
+# Append a list as new line to an old csv file
+append_list_as_row('Signals.csv', header)
+
+
+# ml classification method:
+def computeClassification(actual):
+    if (actual > 0):
+        return 1
+    else:
+        return -1
+########################################################################################################################
+# INPUTS:
+symbols = ['BTC-USD','ETH-USD','ADA-USD','DOGE-USD']
+start = "2021-12-15"
+end = datetime.datetime.now()
+#####################################################################################################################################################################################################
+#lstm
+forward_prediction_period = 1 # forward predict
+#########################################################################################################################################
+
+lookback = 50 # look back
+def Initialize():
+
+    try:
+
+        for symbol in symbols:
+
+            df = yf.download(symbol, start=start, end=end, interval='5m')
+            print(df)
+            print("Initial Price Data Received")
+
+    except:
+        pass
+
+
+
+# Get latest close bar prices and run Update() function every close of bar/candle
+def Run():
+    while True:
+        currenttime = dt.datetime.now()
+        if timeframe == "1 day" and currenttime.second == 0:
+            Update()
+            time.sleep(240) # 240 seconds
+        elif currenttime.second == 0 and currenttime.minute == 0:
+            Update()
+            time.sleep(3540)
+        time.sleep(1)
+
+
+def Update():
+
+
+        for symbol in symbols:
+
+            # read in data
+            df = yf.download(symbol, start=start, end=end, interval='5m')
+
+            # LSTM MODEL CODE LOGIC
+            data_open = df['Open']
+            data_open = pd.DataFrame(data_open)
+            data_open = data_open.reset_index()
+            del data_open['Datetime']
+            print(data_open)
+
+            data_high = df['High']
+            data_high = pd.DataFrame(data_high)
+            data_high = data_high.reset_index()
+            del data_high['Datetime']
+            print(data_high)
+
+            data_low = df['Low']
+            data_low = pd.DataFrame(data_low)
+            data_low = data_low.reset_index()
+            del data_low['Datetime']
+            print(data_low)
+
+            data_close = df['Close']
+            data_close = pd.DataFrame(data_close)
+            data_close = data_close.reset_index()
+            del data_close['Datetime']
+            print(data_close)
+
+            data_volume = df['Volume']
+            data_volume = pd.DataFrame(data_volume)
+            data_volume = data_volume.reset_index()
+            del data_volume['Datetime']
+            print(data_volume)
+
+            data_sma_20 = df['Close'].rolling(window=20).mean()
+            data_sma_20 = pd.DataFrame(data_sma_20)
+            data_sma_20 = data_sma_20.reset_index()
+            del data_sma_20['Datetime']
+            data_sma_20 = data_sma_20.fillna(0)
+            data_sma_20.columns = ['sma20']
+            print(data_sma_20)
+
+            data_sma_50 = df['Close'].rolling(window=50).mean()
+            data_sma_50 = pd.DataFrame(data_sma_50)
+            data_sma_50 = data_sma_50.reset_index()
+            del data_sma_50['Datetime']
+            data_sma_50 = data_sma_50.fillna(0)
+            data_sma_50.columns = ['sma50']
+            print(data_sma_50)
+
+            data_sma_200 = df['Close'].rolling(window=200).mean()
+            data_sma_200 = pd.DataFrame(data_sma_200)
+            data_sma_200 = data_sma_200.reset_index()
+            del data_sma_200['Datetime']
+            data_sma_200 = data_sma_200.fillna(0)
+            data_sma_200.columns = ['sma200']
+            print(data_sma_200)
+
+            data = pd.concat([data_open, data_high, data_low, data_close, data_volume, data_sma_20, data_sma_50, data_sma_200], axis=1)
+            data = pd.DataFrame(data)
+            data = data.reset_index()
+            del data['index']
+            data.columns = ['Open', 'High', 'Low', 'Close', 'Volume', 'sma20', 'sma50', 'sma200']
+            print(data)
+
+            #########################################################################
+            # Convert default of 1 day bars to n period bars for look forward prediction period:
+            data = data[data.index % forward_prediction_period == 0]
+            print("DATA TEST")
+            print(data)
+            ########################################################################
+
+            sc1 = MinMaxScaler(feature_range=(0, 1))
+            sc2 = MinMaxScaler(feature_range=(0, 1))
+            sc3 = MinMaxScaler(feature_range=(0, 1))
+            sc4 = MinMaxScaler(feature_range=(0, 1))
+            sc5 = MinMaxScaler(feature_range=(0, 1))
+            sc6 = MinMaxScaler(feature_range=(0, 1))
+            sc7 = MinMaxScaler(feature_range=(0, 1))
+            sc8 = MinMaxScaler(feature_range=(0, 1))
+            input_feature = data[['Open', 'High', 'Low', 'Close', 'Volume', 'sma20', 'sma50', 'sma200']].values
+
+            symbol_open = input_feature[:, 0]
+            symbol_high = input_feature[:, 1]
+            symbol_low = input_feature[:, 2]
+            symbol_close = input_feature[:, 3]
+            symbol_volume = input_feature[:, 4]
+            symbol_sma20 = input_feature[:, 5]
+            symbol_sma50 = input_feature[:, 6]
+            symbol_sma200 = input_feature[:, 7]
+
+            input_data_1 = sc1.fit_transform(symbol_open.reshape(-1, 1))
+            input_data_2 = sc2.fit_transform(symbol_high.reshape(-1, 1))
+            input_data_3 = sc3.fit_transform(symbol_low.reshape(-1, 1))
+            input_data_4 = sc4.fit_transform(symbol_close.reshape(-1, 1))
+            input_data_5 = sc5.fit_transform(symbol_volume.reshape(-1, 1))
+            input_data_6 = sc6.fit_transform(symbol_sma20.reshape(-1, 1))
+            input_data_7 = sc7.fit_transform(symbol_sma50.reshape(-1, 1))
+            input_data_8 = sc8.fit_transform(symbol_sma200.reshape(-1, 1))
+
+            input_data = np.hstack((input_data_1, input_data_2, input_data_3, input_data_4,input_data_5, input_data_6, input_data_7, input_data_8))
+
+            test_size = int(.3 * len(data))
+            X = []
+            y = []
+            for i in range(len(data) - lookback - 1):
+                t = []
+                for j in range(0, lookback):
+                    t.append(input_data[[(i + j)], :])
+                X.append(t)
+                y.append(input_data[i + lookback, 1])
+
+            X, y = np.array(X), np.array(y)
+            X_test = X[test_size + lookback:]
+            Y_test = y[test_size + lookback:]
+            X = X.reshape(X.shape[0], lookback, 8)
+            X_test = X_test.reshape(X_test.shape[0], lookback, 8)
+            print(X.shape)
+            print(X_test.shape)
+
+            # BUILD THE RNN MODEL
+
+            # We add 30 RNN cells that will be stacked one after the other in the RNN, implementing an efficient stacked RNN.
+            # return_sequencesis True to return the last output in the output sequence.
+            # input_shape will be of the 3D format of test sample size, time steps, no. of input features. output one unit.
+
+            model = Sequential()
+            model.add(Dropout(0.2, input_shape=(X.shape[1], 8)))  # can adjust dropout %
+            model.add(Activation('relu'))  # can likely replace and test with sigmoid or softmax also to see if results improve
+            model.add(LSTM(units=30, return_sequences=True, input_shape=(X.shape[1], 8)))
+            model.add(LSTM(units=30, return_sequences=True))
+            model.add(LSTM(units=30))
+            model.add(Dense(units=1))
+            model.summary()
+
+            # now compile the model using adam optimizer and loss function will be mean squared error for the regression problem
+            model.compile(optimizer='adam', loss='mean_squared_error')
+
+            # now fit the data to the input data using batch_size of 32 and 100 epochs
+            model.fit(X, y, epochs=10, batch_size=32, validation_data=(X_test, Y_test),validation_split=0.1)  # change values to test results, default at 10% testing data (0.1)
+
+            #  finally predict the symbol prices of the test data
+            predicted_value = model.predict(X_test)
+
+            print("PREDICTED VALUE FOR:")
+            print(symbol)
+            print("AT A PERIOD OF:")
+            print(forward_prediction_period)
+            print("DAY(S) IS.........")
+            predicted_symbol_price = sc2.inverse_transform(predicted_value)
+            predicted_symbol_price = pd.DataFrame(predicted_symbol_price)
+            lstm_predicted_symbol_value = predicted_symbol_price.values[-1:]
+            print(lstm_predicted_symbol_value)
+
+            #####################################################################################################################
+            # Machine Learning Log Reg Classifier:
+            df = yf.download(symbol, start=start, end=end, interval='5m')
+            print(df.head())
+
+            # calculate daily returns
+            df['returns'] = np.log(df['Close'] / df['Close'].shift(1))
+            df['returns'].fillna(0)
+            df['returns_1'] = df['returns'].fillna(0)
+            df['returns_2'] = df['returns_1'].replace([np.inf, -np.inf], np.nan)
+            df['returns_final'] = df['returns_2'].fillna(0)
+            print(df['returns_final'])  # we apply the defined classifier above, being computeClassification, to determine whether this will be 1 or -1 based on % move up or % move down on the daily return
+
+            # Compute the last column (Y) -1 = down, 1 = up by applying the defined classifier above to the 'returns_final' dataframe
+            df.iloc[:, len(df.columns) - 1] = df.iloc[:, len(df.columns) - 1].apply(computeClassification)
+
+            # Now that we have a complete dataset with a predictable value, the last colum “Return” which is either -1 or 1, create the train and test dataset.
+            # convert float to int so you can slice the dataframe
+            testData = df[-int((len(df) * 0.20)):]  # 2nd half is forward tested on
+            trainData = df[:-int((len(df) * 0.80))]  # 1st half is trained on
+
+            # replace all inf with nan
+            testData_1 = testData.replace([np.inf, -np.inf], np.nan)
+            trainData_1 = trainData.replace([np.inf, -np.inf], np.nan)
+            # replace all nans with 0
+            testData_2 = testData_1.fillna(0)
+            trainData_2 = trainData_1.fillna(0)
+
+            # X is the list of features (Open, High, Low, Close, Volume, StDev, SMA, Upper Bollinger Band, Lower Bollinger Band, RSI, Returns_Final)
+            data_X_train = trainData_2.iloc[:, 0:len(trainData_2.columns) - 1]
+            # Y is the 1 or -1 value to be predicted (as we added this for the last column above using the apply.(computeClassification) function
+            data_Y_train = trainData_2.iloc[:, len(trainData_2.columns) - 1]
+
+            # Same thing for the test dataset
+            data_X_test = testData_2.iloc[:, 0:len(testData_2.columns) - 1]
+            data_Y_test = testData_2.iloc[:, len(testData_2.columns) - 1]
+
+            # DEFINE METHOD FOR PRINTING TRAIN AND TEST ACCURACY SCORE
+            from sklearn.model_selection import cross_val_score, cross_val_predict
+            from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+            def print_score(clf, data_X_train, data_y_train, data_X_test, data_y_test, train=True):
+                '''
+                print the accuracy score, classification report and confusion matrix of classifier
+                '''
+                if train:
+                    '''
+                    training performance
+                    '''
+                    print("Train Result:\n")
+                    print("accuracy score: {0:.4f}\n".format(accuracy_score(data_y_train, clf.predict(data_X_train))))
+                    print(
+                        "Classification Report: \n {}\n".format(
+                            classification_report(data_y_train, clf.predict(data_X_train))))
+                    print("Confusion Matrix: \n {}\n".format(confusion_matrix(data_y_train, clf.predict(data_X_train))))
+
+                    res = cross_val_score(clf, data_X_train, data_y_train, cv=10, scoring='accuracy')
+                    print("Average Accuracy: \t {0:.4f}".format(np.mean(res)))
+                    print("Accuracy SD: \t\t {0:.4f}".format(np.std(res)))
+
+                elif train == False:
+                    '''
+                    test performance
+                    '''
+                    print("Test Result:\n")
+                    print("accuracy score: {0:.4f}\n".format(accuracy_score(data_y_test, clf.predict(data_X_test))))
+                    print("Classification Report: \n {}\n".format(
+                        classification_report(data_y_test, clf.predict(data_X_test))))
+                    print("Confusion Matrix: \n {}\n".format(confusion_matrix(data_y_test, clf.predict(data_X_test))))
+
+            # logistic regression with adaboost and bagging classifier
+            logisticregression = LogisticRegression()
+            ada = AdaBoostClassifier(base_estimator=logisticregression, n_estimators=100, learning_rate=0.5,
+                                     random_state=42)  # learning rate is a regularization parameter (avoid overfitting), used to minimize loss function, increasing test accuracy.
+            clf = BaggingClassifier(
+                base_estimator=ada)  # learning rate is the contribution of each model to the weights and defaults to 1. Reducing this rate means the weights will be increased or decreased to a small degree, forcing the model to train slower (but sometimes resulting in better performance).
+            # n estimators id maximum number of estimators (or models) at which boosting is terminated. In case of perfect fit, the learning procedure is stopped early. It is the maximum number of models to iteratively train. Defaults to 50.
+            # random state default = None.  If RandomState instance, random_state is the random number generator; If None, the random number generator is the RandomState instance used by np.random.
+
+            clf.fit(data_X_train, data_Y_train)
+
+            predictions = clf.predict(data_X_test)  # predictions is an array containing the predicted values (-1 or 1) for the features in data_X_test
+            predictions_dataframe = pd.DataFrame(predictions)  # convert array to dataframe
+
+            from sklearn.metrics import accuracy_score
+
+            y_predictions = clf.predict(data_X_test)  # predict y based on x_test
+            print("Accuracy Score Employing Machine Learning: " + str(accuracy_score(data_Y_test, y_predictions)))
+
+            accuracy_score = accuracy_score(data_Y_test, y_predictions)
+
+            ####################################################################################################################
+            ####################################################################################################################
+            ####################################################################################################################
+
+            #####################################################################################################################################################################################################
+            #####################################################################################################################################################################################################
+            #####################################################################################################################################################################################################
+            ####################################################################################################################################################################################################
+
+            # print actual close prices
+            df = yf.download(symbol, start=start, end=end, interval='5m')
+            close_price = df.Close
+            close_price = pd.DataFrame(close_price)
+
+            # Actual Price
+            close_price_final = close_price[-len(predictions_dataframe):]  # extract only the last n rows from actual prices that match to our predictions length
+            close_price_final_1 = close_price_final.reset_index()
+
+            # print predictions
+            testPredict = pd.DataFrame(predictions_dataframe)
+            print("Model Predictions for Close Price:")
+            # print(testPredict)
+
+            # Concatanate Actual Close to Prediction
+            df_final = pd.concat([close_price_final_1, testPredict], axis=1)
+
+            df_final.columns = ['Date', 'ActualClose', 'Prediction']
+
+            print("DF FINAL")
+            print(df_final)
+
+            df_final = pd.DataFrame(df_final)
+
+            #####################################################################################################################################################################################################
+            #####################################################################################################################################################################################################
+            #####################################################################################################################################################################################################
+            #####################################################################################################################################################################################################
+            df_final['BUY'] = df_final['Prediction'] == 1
+            df_final['SELL'] = df_final['Prediction'] == -1
+
+            # DERIVE STRATEGY RETURNS
+            # symbol single day returns
+            df_final['symbol returns'] = (df_final['ActualClose'] / df_final['ActualClose'].shift(1)) - 1
+            df_final['symbol returns final'] = df_final['symbol returns'].fillna(0)
+
+            df_final['position'] = np.where(df_final['BUY'], 1,0)  # implements trading rule in vectorized fashion to go long
+            df_final['position'] = np.where(df_final['SELL'], -1, df_final['position'])  # implements trading rule in vectorized fashion to sell
+
+            ####################################################################################################################
+            # Last Price
+            start_entry = "2022-01-03"
+            entry_df = yf.download(symbol, start=start_entry, end=end, interval='1m')
+            last_price = entry_df['Close'].values[-1:]
+            last_price = round(float(last_price), 2)
+            print("Last Price for:", symbol)
+            print(last_price)
+
+            ####################################################################################################################
+            ####################################################################################################################
+            ####################################################################################################################
+            ####################################################################################################################
+            # CONFIRMATION OF SIGNALS:
+
+            print("CURRENT SIGNAL FOR:", symbol)
+            final_signal = df_final['position'][-1:]
+            final_signal = round(float(final_signal), 2)
+            print(final_signal)
+
+            ####################################################################################################################
+            ####################################################################################################################
+            ####################################################################################################################
+            # CONFIRMATION OF SIGNALS:
+
+            print("Current Deep Learning Predicted Value for:", symbol)
+            print(symbol)
+            print("is...............")
+            print(lstm_predicted_symbol_value)
+
+            print("CURRENT SIGNAL FOR:", symbol)
+            print(final_signal)
+
+            # set signals.csv header
+            signals = [datetime.datetime.now(), symbol, lstm_predicted_symbol_value, final_signal,last_price]
+            # Append a list as new line to an old csv file
+            append_list_as_row('Signals.csv', signals)
+
+        print(str(dt.datetime.now()) + "	 " + timeframe + " Update_minute Function Completed.\n")
+
+
+# run model
+Initialize()
+Run()
