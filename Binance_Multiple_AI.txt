@@ -18,6 +18,7 @@ from csv import writer
 from binance.client import Client
 import requests
 import json
+import delta
 
 api_key = '4ChnfEHyFWaYGSUHu9RCFlWQrjaccdf7MQtdbtVLPup7rgA2OrfpdRnYsRi06yyZ '
 api_secret = 'WUrStm9gWTpbsXnDT7O54DKiiUVQbzxctkS526kVJkIwAP69lfTnpQMqXIDZwr2j'
