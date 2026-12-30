@@ -20,8 +20,8 @@ import requests
 import json
 import delta
 
-api_key = '4ChnfEHyFWaYGSUHu9RCFlWQrjaccdf7MQtdbtVLPup7rgA2OrfpdRnYsRi06yyZ '
-api_secret = 'WUrStm9gWTpbsXnDT7O54DKiiUVQbzxctkS526kVJkIwAP69lfTnpQMqXIDZwr2j'
+api_key = ""  # Removed from local archive
+api_secret = ""  # Removed from local archive
 
 
 # now we can store API key and secret to local variables:
